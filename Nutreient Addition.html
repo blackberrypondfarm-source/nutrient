@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hydroponic Nutrient Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dark: '#0f172a',
+                        card: '#1e293b',
+                        accent: '#10b981', // Emerald for hydroponics
+                        highlight: '#38bdf8' // Sky blue for water/liquids
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+    </style>
+</head>
+<body class="bg-dark text-slate-300 min-h-screen p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        
+        <header class="flex flex-col md:flex-row justify-between items-center mb-10 gap-6">
+            <div class="flex items-center gap-4">
+                <div class="bg-accent/20 p-3 rounded-xl text-accent">
+                    <i class="fa-solid fa-seedling text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-bold text-white tracking-tight">Nutrient Dashboard</h1>
+                    <p class="text-slate-400 text-sm mt-1">Real-time EC tracking & dosing guide</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <button onclick="openGuides()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/50 rounded-lg px-4 py-2.5 transition-colors shadow-sm font-medium text-sm group" title="View Loaded Guides">
+                    <i class="fa-solid fa-book-open group-hover:scale-110 transition-transform duration-300 text-highlight"></i>
+                </button>
+                <button onclick="openSettings()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/50 rounded-lg px-4 py-2.5 transition-colors shadow-sm font-medium text-sm group" title="Settings">
+                    <i class="fa-solid fa-gear group-hover:rotate-90 transition-transform duration-500"></i>
+                </button>
+                <button onclick="fetchRealData()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/50 rounded-lg px-4 py-2.5 transition-colors flex items-center gap-2 shadow-sm font-medium text-sm group">
+                    <i class="fa-solid fa-arrows-rotate group-hover:rotate-180 transition-transform duration-500"></i>
+                    Refresh Data
+                </button>
+            </div>
+        </header>
+
+        <!-- Active Guides Modal (To verify memory is updating) -->
+        <div id="guidesModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-card border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl max-h-[80vh] flex flex-col">
+                <h2 class="text-xl font-bold text-white mb-2 flex items-center gap-2"><i class="fa-solid fa-book-open text-highlight"></i> Active Guides in Memory</h2>
+                <p class="text-xs text-slate-400 mb-4 pb-4 border-b border-slate-700/50">This shows the guide data currently fetched from Drive and loaded into the dashboard's logic.</p>
+                <div id="guidesList" class="overflow-y-auto pr-2 space-y-3 flex-1">
+                    <!-- Injected via JS -->
+                </div>
+                <div class="flex justify-end mt-6 pt-4 border-t border-slate-700/50">
+                    <button onclick="closeGuides()" class="bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-2 rounded-lg transition-colors">Close</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Settings Modal -->
+        <div id="settingsModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div class="bg-card border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+                <h2 class="text-xl font-bold text-white mb-4 flex items-center gap-2"><i class="fa-solid fa-gear text-slate-400"></i> Data Settings</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">Google Sheets API Key</label>
+                        <input type="password" id="modalApiKey" class="w-full bg-slate-800 text-white border border-slate-600 rounded-lg px-3 py-2 focus:outline-none focus:border-highlight transition-colors" placeholder="AIzaSy...">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">Google Drive API Key (Optional)</label>
+                        <input type="password" id="modalDriveApiKey" class="w-full bg-slate-800 text-white border border-slate-600 rounded-lg px-3 py-2 focus:outline-none focus:border-highlight transition-colors" placeholder="Leave blank to use Sheets key...">
+                        <p class="text-[10px] text-slate-500 mt-1">Provide if your Drive requires a separate API key.</p>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">Spreadsheet ID</label>
+                        <input type="text" id="modalSheetId" class="w-full bg-slate-800 text-white border border-slate-600 rounded-lg px-3 py-2 focus:outline-none focus:border-highlight transition-colors" placeholder="1BxiMVs0XRY...">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-400 mb-1">"App Data" Folder ID (For Guides)</label>
+                        <input type="text" id="modalFolderId" class="w-full bg-slate-800 text-white border border-slate-600 rounded-lg px-3 py-2 focus:outline-none focus:border-highlight transition-colors" placeholder="Folder ID from URL...">
+                        <p class="text-[10px] text-slate-500 mt-1">IMPORTANT: The dashboard will look in your App Data folder for Plain Text (.txt) files. Google Docs are blocked by API security.</p>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 mt-6 pt-4 border-t border-slate-700/50">
+                    <button onclick="closeSettings()" class="px-4 py-2 rounded-lg text-slate-300 hover:bg-slate-800 transition-colors">Cancel</button>
+                    <button onclick="saveSettings()" class="bg-accent hover:bg-emerald-400 text-dark font-bold px-4 py-2 rounded-lg transition-colors">Save & Sync</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="statusBanner" class="bg-blue-500/10 border border-blue-500/20 text-blue-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3 transition-colors duration-500">
+            <i class="fa-solid fa-spinner fa-spin mt-0.5 text-highlight" id="statusBannerIcon"></i>
+            <div id="statusBannerText">
+                <strong>Initializing...</strong> Attempting to connect to Google Sheets.
+            </div>
+        </div>
+
+        <div id="dashboardGrid" class="grid grid-cols-1 gap-6">
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * LIVE DATA ARRAYS
+         */
+        const formResponses = [];
+        
+        /**
+         * PRODUCTION GUIDE (Fallback Memory)
+         * New fetches from Google Drive will be MERGED into this object.
+         */
+        const productionGuide = {
+            "dill": { originalName: "Dill (Default)", hasParsedData: true, missingRatiosWarning: false, targetEC: 1.35, ratios: { "15-5-15": 0.95, "MPK": 0.05, "Epsom salts": 0.00 } },
+            "sage": { originalName: "Sage (Default)", hasParsedData: true, missingRatiosWarning: false, targetEC: 1.30, ratios: { "15-5-15": 0.72, "MPK": 0.00, "Epsom salts": 0.28 } },
+            "basil": { originalName: "Basil (Default)", hasParsedData: true, missingRatiosWarning: false, targetEC: 1.30, ratios: { "15-5-15": 0.67, "MPK": 0.00, "Epsom salts": 0.33 } },
+            "cilantro": { originalName: "Cilantro (Default)", hasParsedData: true, missingRatiosWarning: false, targetEC: 1.40, ratios: { "15-5-15": 0.67, "MPK": 0.00, "Epsom salts": 0.33 } }
+        };
+
+        const NUTRIENT_STRENGTH_CONSTANT = 0.5; 
+        let processedTanks = {};
+        
+        // --- API CONFIGURATION ---
+        const API_KEY = "AIzaSyDeyZC8ztjFTG5qp3KLrI2h7RHO9XGnzBs";
+        const SPREADSHEET_ID = "1OoSL9Hi2wimxoETmZDYwDMwag9-yRWlFCj2jYXxme-g";
+        // -------------------------
+
+        // Modal Functions
+        function openSettings() {
+            const savedKey = localStorage.getItem('hydroApiKey');
+            const savedDriveKey = localStorage.getItem('hydroDriveApiKey');
+            const savedSheet = localStorage.getItem('hydroSheetId');
+            const savedFolder = localStorage.getItem('hydroFolderId');
+            document.getElementById('modalApiKey').value = savedKey || (API_KEY !== "YOUR_API_KEY_HERE" ? API_KEY : "");
+            document.getElementById('modalDriveApiKey').value = savedDriveKey || "";
+            document.getElementById('modalSheetId').value = savedSheet || (SPREADSHEET_ID !== "YOUR_SPREADSHEET_ID_HERE" ? SPREADSHEET_ID : "");
+            document.getElementById('modalFolderId').value = savedFolder || "";
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+
+        function closeSettings() {
+            document.getElementById('settingsModal').classList.add('hidden');
+        }
+
+        function saveSettings() {
+            const key = document.getElementById('modalApiKey').value.trim();
+            const driveKey = document.getElementById('modalDriveApiKey').value.trim();
+            const sheet = document.getElementById('modalSheetId').value.trim();
+            const folder = document.getElementById('modalFolderId').value.trim();
+            
+            if(key) localStorage.setItem('hydroApiKey', key);
+            localStorage.setItem('hydroDriveApiKey', driveKey);
+            if(sheet) localStorage.setItem('hydroSheetId', sheet);
+            localStorage.setItem('hydroFolderId', folder);
+            
+            closeSettings();
+            fetchRealData();
+        }
+
+        function openGuides() {
+            const list = document.getElementById('guidesList');
+            list.innerHTML = '';
+            
+            Object.values(productionGuide).forEach(guide => {
+                const statusIcon = guide.hasParsedData && !guide.missingRatiosWarning
+                    ? '<i class="fa-solid fa-check-circle text-accent ml-2" title="Parsed Successfully"></i>' 
+                    : '<i class="fa-solid fa-triangle-exclamation text-amber-400 ml-2" title="Missing Data or Fallbacks Used"></i>';
+                
+                list.innerHTML += `
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700/50">
+                        <div class="font-bold text-white text-lg mb-2 flex items-center">${guide.originalName} ${statusIcon}</div>
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                            <div class="bg-slate-900/50 rounded p-2">
+                                <span class="text-slate-500 block text-xs">Target EC</span>
+                                <span class="text-highlight font-medium">${guide.targetEC.toFixed(2)}</span>
+                            </div>
+                            <div class="bg-slate-900/50 rounded p-2">
+                                <span class="text-slate-500 block text-xs">Ratios</span>
+                                <span class="text-slate-300 block">15-5-15: ${guide.ratios['15-5-15']}</span>
+                                <span class="text-slate-300 block">MPK: ${guide.ratios['MPK']}</span>
+                                <span class="text-slate-300 block">Epsom: ${guide.ratios['Epsom salts']}</span>
+                            </div>
+                        </div>
+                    </div>`;
+            });
+
+            if (Object.keys(productionGuide).length === 0) {
+                list.innerHTML = `<p class="text-slate-400 italic text-center mt-4">No guides loaded in memory.</p>`;
+            }
+            
+            document.getElementById('guidesModal').classList.remove('hidden');
+        }
+
+        function closeGuides() {
+            document.getElementById('guidesModal').classList.add('hidden');
+        }
+
+        async function fetchRealData() {
+            const banner = document.getElementById('statusBanner');
+            
+            const activeApiKey = localStorage.getItem('hydroApiKey') || API_KEY;
+            const activeDriveApiKey = localStorage.getItem('hydroDriveApiKey') || activeApiKey;
+            const activeSheetId = localStorage.getItem('hydroSheetId') || SPREADSHEET_ID;
+            const activeFolderId = localStorage.getItem('hydroFolderId');
+
+            if (!activeApiKey || activeApiKey === "YOUR_API_KEY_HERE" || !activeSheetId || activeSheetId === "YOUR_SPREADSHEET_ID_HERE") {
+                banner.className = "bg-amber-500/10 border border-amber-500/20 text-amber-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3";
+                banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-400"></i><div><strong>Configuration Required:</strong> Please click the gear icon to enter your API key and Spreadsheet ID.</div>`;
+                return;
+            }
+
+            if (banner) {
+                banner.className = "bg-blue-500/10 border border-blue-500/20 text-blue-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3 transition-colors duration-500";
+                banner.innerHTML = `<i class="fa-solid fa-spinner fa-spin mt-0.5 text-highlight"></i><div><strong>Syncing:</strong> Fetching live data from your spreadsheet...</div>`;
+            }
+
+            // Clear the old data from the screen immediately so the user knows it's refreshing
+            document.getElementById('dashboardGrid').innerHTML = '';
+            processedTanks = {};
+
+            try {
+                let dynamicGuidesLoaded = false;
+                let hasDocError = false;
+                let driveErrorMessage = ""; 
+                const cacheBuster = new Date().getTime(); 
+
+                // --- FETCH GUIDES FROM APP DATA FOLDER ---
+                if (activeFolderId) {
+                    try {
+                        const driveRes = await fetch(`https://www.googleapis.com/drive/v3/files?q='${activeFolderId}'+in+parents+and+trashed=false&fields=files(id,name,mimeType)&key=${activeDriveApiKey}&t=${cacheBuster}`);
+                        if (driveRes.ok) {
+                            const driveData = await driveRes.json();
+                            const files = driveData.files || [];
+                            
+                            if (files.length > 0) {
+                                const newGuides = {}; 
+                                let successfulFetches = 0;
+                                
+                                const filePromises = files.map(async (file) => {
+                                    if (file.mimeType === 'application/vnd.google-apps.document') {
+                                        hasDocError = true;
+                                        return; 
+                                    }
+
+                                    let fetchUrl = `https://www.googleapis.com/drive/v3/files/${file.id}?alt=media&key=${activeDriveApiKey}&t=${cacheBuster}`;
+                                    
+                                    try {
+                                        const res = await fetch(fetchUrl);
+                                        if (res.ok) {
+                                            const text = await res.text();
+                                            parseDriveDocument(file.name, text, newGuides);
+                                            successfulFetches++;
+                                        }
+                                    } catch (fetchErr) {
+                                        console.error(`Network error reading ${file.name}:`, fetchErr);
+                                    }
+                                });
+                                
+                                await Promise.all(filePromises);
+                                
+                                if (successfulFetches > 0) {
+                                    // Merge new guides into the existing productionGuide memory instead of deleting defaults
+                                    Object.assign(productionGuide, newGuides);
+                                    dynamicGuidesLoaded = true;
+                                } else if (!hasDocError) {
+                                    driveErrorMessage = "Found files, but failed to download them. Ensure the files inside the folder are set to 'Anyone with the link can view'.";
+                                }
+                            } else {
+                                driveErrorMessage = "Folder was found, but it appears empty. Ensure files are shared publicly.";
+                            }
+                        } else {
+                            const errorResponse = await driveRes.json();
+                            driveErrorMessage = errorResponse.error?.message || `API Error ${driveRes.status}`;
+                        }
+                    } catch (e) {
+                        console.error("Drive API Error:", e);
+                        driveErrorMessage = "Network error connecting to Google Drive API.";
+                    }
+                }
+
+                // Fetch Form Responses 1 tab
+                const responsesRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${activeSheetId}/values/Form%20Responses%201!A:G?key=${activeApiKey}&t=${cacheBuster}`);
+                
+                if (!responsesRes.ok) {
+                    throw new Error(`Responses Tab Error: ${responsesRes.status} ${responsesRes.statusText}`);
+                }
+                const responsesJson = await responsesRes.json();
+                const responseRows = responsesJson.values;
+
+                // --- PARSE FORM RESPONSES ---
+                if (!responseRows || responseRows.length <= 1) {
+                    throw new Error("No data found in Form Responses 1 (or only headers exist).");
+                }
+
+                formResponses.length = 0; 
+                for (let i = 1; i < responseRows.length; i++) {
+                    const row = responseRows[i];
+                    
+                    const colTimestamp = 2; 
+                    const colTankName = 3;  
+                    const colEcReading = 4; 
+                    const colMainCrop = 6;  
+
+                    if (row && row.length > 0) {
+                        formResponses.push({
+                            timestamp: row[colTimestamp],
+                            tankName: row[colTankName],
+                            ecReading: parseFloat(row[colEcReading] || 0),
+                            mainCrop: row[colMainCrop] ? row[colMainCrop].toString().trim() : "Unknown"
+                        });
+                    }
+                }
+                
+                // Update Main Top Banner
+                if (banner) {
+                    if (driveErrorMessage) {
+                        banner.className = "bg-amber-500/10 border border-amber-500/20 text-amber-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3 transition-colors duration-500";
+                        banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-400"></i><div><strong>Drive Sync Failed:</strong> ${driveErrorMessage}<br><span class="text-[11px] opacity-75">Using fallback guides. Tip: Ensure the "Google Drive API" is enabled in your Google Cloud Console.</span></div>`;
+                    } else if (hasDocError) {
+                        banner.className = "bg-amber-500/10 border border-amber-500/20 text-amber-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3 transition-colors duration-500";
+                        banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-400"></i><div><strong>Google Doc Blocked:</strong> Google security prevents API Keys from reading Google Docs (.gdoc). Please save your guides as <strong>Plain Text (.txt)</strong> in your App Data folder!</div>`;
+                    } else if (dynamicGuidesLoaded) {
+                        banner.className = "bg-emerald-500/10 border border-emerald-500/20 text-emerald-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3 transition-colors duration-500";
+                        banner.innerHTML = `<i class="fa-solid fa-circle-check mt-0.5 text-emerald-400"></i><div><strong>Live Data Active:</strong> Synced responses and extracted text guides directly from your App Data Folder!</div>`;
+                    } else {
+                        banner.className = "bg-emerald-500/10 border border-emerald-500/20 text-emerald-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3 transition-colors duration-500";
+                        banner.innerHTML = `<i class="fa-solid fa-circle-check mt-0.5 text-emerald-400"></i><div><strong>Live Data Active:</strong> Successfully synced responses against embedded production guides.</div>`;
+                    }
+                }
+                
+                processData();
+                renderDashboard();
+
+            } catch (error) {
+                console.error("Error fetching sheets:", error);
+                if (banner) {
+                    banner.className = "bg-rose-500/10 border border-rose-500/20 text-rose-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3 transition-colors duration-500";
+                    banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation mt-0.5 text-rose-400"></i><div><strong>Sync Failed:</strong> ${error.message}</div>`;
+                }
+            }
+        }
+
+        function extractNutrientValue(text, keywords) {
+            for (let keyword of keywords) {
+                // Handle formats like "15-5-15: 18.5" or "MPK - 0.5"
+                let regex1 = new RegExp(`${keyword}\\s*[:\\-]?\\s*([\\d.]+)`, 'i');
+                let match1 = text.match(regex1);
+                if (match1 && parseFloat(match1[1]) > 0) return parseFloat(match1[1]);
+
+                // Handle formats like "18.5 oz 15-5-15" or "18.5g of Epsom"
+                let regex2 = new RegExp(`([\\d.]+)\\s*(?:oz|g|grams|ounces|ml|%)?\\s*(?:of\\s*)?${keyword}`, 'i');
+                let match2 = text.match(regex2);
+                if (match2 && parseFloat(match2[1]) > 0) return parseFloat(match2[1]);
+            }
+            return 0;
+        }
+
+        function parseDriveDocument(fileName, text, targetDict) {
+            let cropName = fileName.replace(/production|guide|recipe|data|doc|\.pdf|\.txt|\.docx/ig, '').trim();
+            let cropKey = cropName.toLowerCase();
+            
+            // Check if we already have a default embedded memory for this crop
+            const existingGuideKey = Object.keys(productionGuide).find(k => k === cropKey || k.includes(cropKey) || cropKey.includes(k));
+            const fallbackRatios = existingGuideKey ? { ...productionGuide[existingGuideKey].ratios } : { "15-5-15": 0.4, "MPK": 0.3, "Epsom salts": 0.3 };
+            const fallbackEC = existingGuideKey ? productionGuide[existingGuideKey].targetEC : 1.5;
+
+            let guide = {
+                originalName: cropName,
+                targetEC: fallbackEC,
+                ratios: fallbackRatios,
+                hasParsedData: false,
+                missingRatiosWarning: false
+            };
+
+            const ecMatch = text.match(/EC\s*[:\-]?\s*([\d.]+)(?:\s*(?:to|-)\s*([\d.]+))?/i);
+            let foundEC = false;
+            if (ecMatch) {
+                foundEC = true;
+                if (ecMatch[2]) {
+                    guide.targetEC = (parseFloat(ecMatch[1]) + parseFloat(ecMatch[2])) / 2;
+                } else {
+                    guide.targetEC = parseFloat(ecMatch[1]);
+                }
+            }
+
+            // Extract values using improved regex utility
+            let temp15 = extractNutrientValue(text, ['15-5-15', '15\\.5\\.15', 'base nutrient', 'base']);
+            let tempMPK = extractNutrientValue(text, ['MPK', 'MonoPotassium', 'Mono Potassium']);
+            let tempEpsom = extractNutrientValue(text, ['Epsom', 'Magnesium Sulfate', 'Mag Sulfate']);
+
+            let foundRatios = false;
+
+            if (temp15 > 0 || tempMPK > 0 || tempEpsom > 0) {
+                foundRatios = true;
+                let total = temp15 + tempMPK + tempEpsom;
+                guide.ratios["15-5-15"] = parseFloat((temp15 / total).toFixed(2));
+                guide.ratios["MPK"] = parseFloat((tempMPK / total).toFixed(2));
+                guide.ratios["Epsom salts"] = parseFloat((tempEpsom / total).toFixed(2));
+            } else if (text.match(/2:1.+?epsom/i)) {
+                foundRatios = true;
+                guide.ratios["15-5-15"] = 0.67;
+                guide.ratios["MPK"] = 0.00;
+                guide.ratios["Epsom salts"] = 0.33;
+            }
+
+            guide.hasParsedData = (foundEC || foundRatios);
+            // Flag if we found the document and EC, but missed the actual nutrient amounts
+            guide.missingRatiosWarning = (foundEC && !foundRatios); 
+
+            targetDict[cropKey] = guide;
+        }
+
+        function initializeApp() {
+            const activeApiKey = localStorage.getItem('hydroApiKey') || API_KEY;
+            const activeSheetId = localStorage.getItem('hydroSheetId') || SPREADSHEET_ID;
+
+            if (activeApiKey && activeApiKey !== "YOUR_API_KEY_HERE" && activeSheetId && activeSheetId !== "YOUR_SPREADSHEET_ID_HERE") {
+                fetchRealData();
+            } else {
+                const banner = document.getElementById('statusBanner');
+                if(banner) {
+                    banner.className = "bg-amber-500/10 border border-amber-500/20 text-amber-200 px-4 py-3 rounded-lg mb-8 text-sm flex items-start gap-3";
+                    banner.innerHTML = `<i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-400"></i><div><strong>Setup Required:</strong> Please click the gear icon to enter your API Key and Spreadsheet ID.</div>`;
+                }
+            }
+        }
+
+        function processData() {
+            const latestReadings = {};
+            
+            const now = new Date();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+            const yesterdayStart = todayStart - (24 * 60 * 60 * 1000);
+            
+            formResponses.forEach(response => {
+                const tank = response.tankName;
+                if (!tank) return; 
+                
+                const time = new Date(response.timestamp).getTime();
+                
+                if (isNaN(time) || time < yesterdayStart) {
+                    return; 
+                }
+                
+                if (!latestReadings[tank] || time > latestReadings[tank].time) {
+                    latestReadings[tank] = {
+                        ec: response.ecReading,
+                        time: time,
+                        dateStr: response.timestamp,
+                        mainCrop: response.mainCrop 
+                    };
+                }
+            });
+
+            processedTanks = {};
+
+            Object.keys(latestReadings).forEach(tank => {
+                const crop = latestReadings[tank].mainCrop;
+                const cropKey = crop.toLowerCase(); 
+                
+                const matchingGuideKey = Object.keys(productionGuide).find(k => 
+                    k === cropKey || k.includes(cropKey) || cropKey.includes(k)
+                );
+                
+                const guide = matchingGuideKey ? productionGuide[matchingGuideKey] : { 
+                    targetEC: 1.5, 
+                    ratios: { "15-5-15": 0.4, "MPK": 0.3, "Epsom salts": 0.3 },
+                    hasParsedData: false,
+                    missingRatiosWarning: false
+                };
+
+                processedTanks[tank] = {
+                    currentEC: latestReadings[tank].ec,
+                    lastUpdated: latestReadings[tank].dateStr,
+                    mainCrop: crop,
+                    targetEC: guide.targetEC,
+                    ratios: guide.ratios,
+                    hasCustomGuide: !!matchingGuideKey,
+                    guideHasData: guide.hasParsedData,
+                    missingRatiosWarning: guide.missingRatiosWarning
+                };
+            });
+        }
+
+        function renderDashboard() {
+            const grid = document.getElementById('dashboardGrid');
+            grid.innerHTML = ''; 
+            
+            const defaultTankSize = 40;
+            
+            const tankList = Object.keys(processedTanks).map(tankName => {
+                return { name: tankName, data: processedTanks[tankName] };
+            });
+
+            if (tankList.length === 0) {
+                grid.innerHTML = `
+                    <div class="glass-panel p-10 rounded-2xl text-center border border-slate-700/50 flex flex-col items-center">
+                        <div class="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center mb-4">
+                            <i class="fa-regular fa-calendar-xmark text-3xl text-slate-400"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-white mb-2">No Recent Data</h3>
+                        <p class="text-slate-400 max-w-md">There are no tank readings recorded for today or yesterday. Please log new readings in your Google Sheet.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            tankList.sort((a, b) => {
+                const getRank = (tank) => {
+                    if (!tank.data.hasCustomGuide) return 3; 
+                    if (tank.data.targetEC > tank.data.currentEC) return 1; 
+                    return 2; 
+                };
+                
+                const rankA = getRank(a);
+                const rankB = getRank(b);
+                
+                if (rankA === rankB) {
+                    return a.name.localeCompare(b.name);
+                }
+                
+                return rankA - rankB;
+            });
+
+            const availableCrops = Object.keys(productionGuide).map(k => productionGuide[k].originalName).join(', ');
+
+            tankList.forEach(item => {
+                const tankName = item.name;
+                const data = item.data;
+                const card = document.createElement('div');
+                card.className = "glass-panel rounded-2xl overflow-hidden shadow-xl transition-transform hover:-translate-y-1 duration-300";
+                
+                const deficit = Math.max(0, (data.targetEC - data.currentEC)).toFixed(2);
+                
+                let warningMessage = '';
+                if (!data.hasCustomGuide) {
+                    warningMessage = `<div class="mb-4 bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs px-2 py-1.5 rounded flex flex-col gap-1"><div class="flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i> No drive doc found matching "${data.mainCrop}".</div><div class="text-[10px] opacity-75 ml-5">Docs found in folder: ${availableCrops || 'None'}</div></div>`;
+                } else if (!data.guideHasData) {
+                    warningMessage = `<div class="mb-4 bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs px-2 py-1.5 rounded flex flex-col gap-1"><div class="flex items-center gap-2"><i class="fa-solid fa-file-circle-exclamation"></i> Found doc for "${data.mainCrop}", but couldn't parse the data!</div><div class="text-[10px] opacity-75 ml-5">Make sure text formats like "EC: 1.5" or "18 oz 15-5-15" are present. Using defaults.</div></div>`;
+                } else if (data.missingRatiosWarning) {
+                    warningMessage = `<div class="mb-4 bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs px-2 py-1.5 rounded flex flex-col gap-1"><div class="flex items-center gap-2"><i class="fa-solid fa-file-circle-exclamation"></i> Parsed Target EC for "${data.mainCrop}", but couldn't find nutrient amounts!</div><div class="text-[10px] opacity-75 ml-5">Using default fallback ratios for now. Check document formatting.</div></div>`;
+                }
+
+                card.innerHTML = `
+                    <div class="flex flex-col md:flex-row">
+                        
+                        <div class="bg-card p-6 md:w-5/12 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-700/50">
+                            <div>
+                                <div class="flex justify-between items-start mb-4">
+                                    <div>
+                                        <h2 class="text-2xl font-bold text-white">${tankName}</h2>
+                                        <p class="text-accent text-sm font-medium mt-0.5">Crop: ${data.mainCrop}</p>
+                                    </div>
+                                    <span class="bg-slate-700 text-xs px-2 py-1 rounded text-slate-300 truncate max-w-[120px]" title="${data.lastUpdated}"><i class="fa-regular fa-clock mr-1"></i>${data.lastUpdated}</span>
+                                </div>
+                                
+                                ${warningMessage}
+
+                                <div class="grid grid-cols-2 gap-4 mb-6">
+                                    <div class="bg-slate-800/50 rounded-lg p-3 border border-slate-700/50">
+                                        <p class="text-slate-400 text-xs uppercase tracking-wider mb-1">Current EC</p>
+                                        <p class="text-2xl font-bold text-rose-400">${data.currentEC.toFixed(2)}</p>
+                                    </div>
+                                    <div class="bg-slate-800/50 rounded-lg p-3 border border-slate-700/50">
+                                        <p class="text-slate-400 text-xs uppercase tracking-wider mb-1">Target EC</p>
+                                        <p class="text-2xl font-bold text-accent">${data.targetEC.toFixed(2)}</p>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="mt-auto">
+                                <label class="block text-xs text-slate-400 mb-1">Tank Capacity (Gal)</label>
+                                <div class="relative">
+                                    <input type="number" value="${defaultTankSize}" min="1" 
+                                        class="tank-size-input w-full bg-slate-800 text-white border border-slate-600 rounded-lg px-3 py-2 pl-9 focus:outline-none focus:border-highlight transition-colors"
+                                        data-tank="${tankName}" oninput="updateSpecificCalculation('${tankName}', this)">
+                                    <i class="fa-solid fa-water absolute left-3 top-3 text-slate-400"></i>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-6 md:w-7/12 bg-gradient-to-br from-slate-800/40 to-slate-900/40 relative overflow-hidden">
+                            <i class="fa-solid fa-flask absolute -bottom-4 -right-4 text-8xl text-slate-700/10 rotate-12"></i>
+                            
+                            <h3 class="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-prescription-bottle text-highlight"></i> Required Nutrients
+                            </h3>
+                            
+                            ${deficit > 0 ? `
+                                <div class="mb-4">
+                                    <p class="text-sm text-slate-400">Raising EC by <span class="text-white font-medium">+${deficit}</span></p>
+                                </div>
+                                <div class="grid gap-3" id="nutrients-${tankName.replace(/[^a-zA-Z0-9]/g, '')}">
+                                    </div>
+                            ` : `
+                                <div class="flex flex-col items-center justify-center h-full text-center pb-8">
+                                    <div class="w-16 h-16 rounded-full bg-accent/20 flex items-center justify-center mb-3">
+                                        <i class="fa-solid fa-check text-2xl text-accent"></i>
+                                    </div>
+                                    <p class="text-white font-medium text-lg">Levels Optimal</p>
+                                    <p class="text-slate-400 text-sm">No nutrients required at this time.</p>
+                                </div>
+                            `}
+                        </div>
+                    </div>
+                `;
+                
+                grid.appendChild(card);
+                
+                if(deficit > 0) {
+                    renderNutrientAmounts(tankName, defaultTankSize);
+                }
+            });
+        }
+
+        function renderNutrientAmounts(tankName, tankSize) {
+            const data = processedTanks[tankName];
+            const deficit = Math.max(0, (data.targetEC - data.currentEC));
+            const containerId = `nutrients-${tankName.replace(/[^a-zA-Z0-9]/g, '')}`;
+            const container = document.getElementById(containerId);
+            
+            if(!container) return;
+            container.innerHTML = '';
+
+            const totalOzRequired = deficit * tankSize * NUTRIENT_STRENGTH_CONSTANT;
+
+            const colors = {
+                "15-5-15": "bg-blue-500",
+                "MPK": "bg-amber-500",
+                "Epsom salts": "bg-zinc-400",
+                "default": "bg-highlight"
+            };
+
+            Object.entries(data.ratios).forEach(([nutrient, ratio]) => {
+                if (ratio <= 0) return;
+
+                const amount = (totalOzRequired * ratio).toFixed(1);
+                const colorClass = colors[nutrient] || colors["default"];
+                
+                const row = document.createElement('div');
+                row.className = "flex items-center justify-between bg-slate-800 border border-slate-700/50 rounded-lg p-3 z-10 relative";
+                
+                row.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-2.5 h-8 rounded-full ${colorClass}"></div>
+                        <span class="font-medium text-slate-200">${nutrient}</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-2xl font-bold text-white">${amount}</span>
+                        <span class="text-slate-400 text-sm ml-1">oz</span>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function updateSpecificCalculation(tankName, inputElement) {
+            const size = parseFloat(inputElement.value) || 0;
+            renderNutrientAmounts(tankName, size);
+        }
+
+        window.onload = initializeApp;
+
+    </script>
+</body>
+</html>
